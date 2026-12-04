@@ -26,17 +26,19 @@ class GpuToggle extends QuickMenuToggle {
     }
 
     /** @param view from model.viewModel; onPick(index) runs when a GPU item is activated */
-    render(view, busy, onPick) {
+    render(view, onPick) {
         this.subtitle = view.subtitle;
         this.checked = view.highlighted;
         this._section.removeAll();
+        this._gpuItems = [];
 
         for (const item of view.items) {
             const menuItem = new PopupMenu.PopupMenuItem(item.label);
             menuItem.setOrnament(item.checked ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NO_DOT);
-            menuItem.setSensitive(item.activatable && !busy);
+            menuItem.setSensitive(item.activatable);
             if (item.activatable)
                 menuItem.connect('activate', () => onPick(item.index));
+            this._gpuItems.push([menuItem, item.activatable]);
             this._section.addMenuItem(menuItem);
         }
 
@@ -52,6 +54,16 @@ class GpuToggle extends QuickMenuToggle {
             logout.connect('activate', () => SystemActions.getDefault().activateLogout());
             this._section.addMenuItem(logout);
         }
+    }
+
+    /**
+     * Grey out the GPU items in place while a switch runs. Never rebuild here: this is
+     * called from an item's 'activate' handler, and destroying that item mid-signal
+     * stops GNOME from closing the menu.
+     */
+    setBusy(busy) {
+        for (const [menuItem, activatable] of this._gpuItems ?? [])
+            menuItem.setSensitive(activatable && !busy);
     }
 });
 
@@ -89,6 +101,7 @@ class GpuIndicator extends SystemIndicator {
     _pick(index) {
         if (this._busy)
             return;
+        this._toggle.setBusy(true);
         this._run(async () => {
             const cli = findCli();
             if (!cli)
@@ -105,8 +118,6 @@ class GpuIndicator extends SystemIndicator {
     /** Runs one CLI job at a time; renders its view (if any), then a queued refresh. */
     async _run(job) {
         this._busy = true;
-        if (this._view)
-            this._render();
         let view = null;
         try {
             view = await job();
@@ -130,7 +141,7 @@ class GpuIndicator extends SystemIndicator {
     }
 
     _render() {
-        this._toggle.render(this._view, this._busy, index => this._pick(index));
+        this._toggle.render(this._view, index => this._pick(index));
     }
 
     destroy() {
