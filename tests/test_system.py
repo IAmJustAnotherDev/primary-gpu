@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from primary_gpu.system import install_rule, logout
+from primary_gpu.system import install_rule
 
 
 def test_install_runs_three_elevated_commands_in_order(tmp_path):
@@ -31,8 +31,3 @@ def test_install_stops_on_failure_and_cleans_temp(tmp_path):
     assert install_rule("RULE\n", tmp_path / "61.rules", runner) is False
     assert len(seen) == 1 and not Path(seen[0][4]).exists()
 
-
-def test_logout_not_elevated():
-    seen = []
-    assert logout(lambda c: seen.append(c) or 0) is True
-    assert seen == [["gnome-session-quit", "--logout", "--no-prompt"]]

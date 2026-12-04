@@ -1,4 +1,4 @@
-"""The only place that runs other programs: installing the rule (as root) and logging out."""
+"""The only place that runs other programs: installing the rule as root."""
 
 import os
 import subprocess
@@ -33,6 +33,3 @@ def install_rule(content: str, dest: Path, runner: Runner = run) -> bool:
     finally:
         os.unlink(tmp)
 
-
-def logout(runner: Runner = run) -> bool:
-    return runner(["gnome-session-quit", "--logout", "--no-prompt"]) == 0

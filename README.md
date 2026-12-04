@@ -33,7 +33,7 @@ $ primary-gpu list
 
 $ primary-gpu set 2
 Selected: 2  NVIDIA RTX A1000 6GB Laptop GPU · discrete
-Log out now to apply? [y/N]
+Log out and back in to apply.
 
 $ primary-gpu status
 Active now:    1  Intel Iris Xe Graphics · integrated
@@ -42,7 +42,7 @@ After login:   2  NVIDIA RTX A1000 6GB Laptop GPU · discrete   (log out to appl
 
 - `*` marks the selected GPU (used after the next login), `[active]` the one in use now.
 - GPUs are addressed by their index, ordered by PCI address (stable across reboots).
-- `set N --logout` logs out right away; `set N --no-logout` never asks.
+- `set` never logs you out; it tells you when a logout is needed.
 - `list --json` / `status --json` print the same machine-readable document.
 - `set` uses `sudo` to install `/etc/udev/rules.d/61-primary-gpu.rules` and reload udev.
 
