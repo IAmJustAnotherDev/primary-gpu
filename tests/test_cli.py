@@ -28,7 +28,8 @@ def write_rule(fs, pci, active_at_login, mtime):
 
 
 class FakeRunner:
-    """Records commands; on `install` really copies the temp file so later reads see it."""
+    """Records commands; on a successful elevated /bin/sh call really copies the temp file
+    to the destination ($1 -> $2) so later reads see it."""
 
     def __init__(self, code=0):
         self.code = code
@@ -38,11 +39,9 @@ class FakeRunner:
         self.calls.append(cmd)
         if isinstance(self.code, BaseException):
             raise self.code
-        if isinstance(self.code, dict):
-            return self.code.get(cmd[1], 0)
-        if self.code == 0 and cmd[:2] == ["sudo", "install"]:
-            Path(cmd[5]).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(cmd[4], cmd[5])
+        if self.code == 0 and cmd[1] == "/bin/sh":
+            Path(cmd[6]).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(cmd[5], cmd[6])
         return self.code
 
 
@@ -135,13 +134,37 @@ def test_set_without_session_says_next_login(fake_system, capsys):  # Review Foc
     assert "Takes effect at your next GNOME login." in capsys.readouterr().out
 
 
-def test_sudo_cancelled_exit_2(fake_system, capsys):  # Review Focus 4
+def test_sudo_failed_exit_2(fake_system, capsys):
     laptop(fake_system)
     r = FakeRunner(code=1)
     assert run(fake_system, "set", "2", runner=r) == 2
     out = capsys.readouterr()
     assert "Selected" not in out.out
-    assert "error: could not install the rule (sudo failed or was cancelled)" in out.err
+    assert "error: could not install the rule (authentication failed or not allowed)" in out.err
+
+
+def test_set_uses_sudo_by_default(fake_system):
+    laptop(fake_system)
+    r = FakeRunner()
+    run(fake_system, "set", "2", runner=r)
+    assert len(r.calls) == 1 and r.calls[0][0] == "sudo"
+
+
+def test_pkexec_dismissed_exit_3(fake_system, capsys):
+    laptop(fake_system)
+    r = FakeRunner(code=126)
+    assert run(fake_system, "set", "2", "--pkexec", runner=r) == 3
+    out = capsys.readouterr()
+    assert r.calls[0][0] == "pkexec"
+    assert "Selected" not in out.out and "error: cancelled" in out.err
+
+
+def test_pkexec_success(fake_system, capsys):
+    laptop(fake_system)
+    r = FakeRunner()
+    assert run(fake_system, "set", "2", "--pkexec", runner=r) == 0
+    assert r.calls[0][0] == "pkexec"
+    assert read_rule(fake_system.paths.rule).pci == "0000:01:00.0"
 
 
 @pytest.mark.parametrize("arg", ["nvidia", "0", "3", "-1"])
@@ -201,18 +224,17 @@ def test_unparseable_rule_warns_and_set_rewrites_it(fake_system, capsys):
     assert read_rule(fake_system.paths.rule).pci == "0000:00:02.0"
 
 
-def test_ctrl_c_at_sudo_prompt_exit_2(fake_system, capsys):
+def test_ctrl_c_at_sudo_prompt_exit_3(fake_system, capsys):
     laptop(fake_system)
-    assert run(fake_system, "set", "2", runner=FakeRunner(code=KeyboardInterrupt())) == 2
-    assert "cancelled" in capsys.readouterr().err
+    assert run(fake_system, "set", "2", runner=FakeRunner(code=KeyboardInterrupt())) == 3
+    assert "error: cancelled" in capsys.readouterr().err
 
 
 def test_udev_reload_failure_says_rule_was_installed(fake_system, capsys):
     laptop(fake_system)
-    assert run(fake_system, "set", "2", runner=FakeRunner(code={"udevadm": 1})) == 2
-    err = capsys.readouterr().err
-    assert "rule installed but udev reload failed" in err
-    assert "sudo udevadm trigger --subsystem-match=drm" in err
+    assert run(fake_system, "set", "2", runner=FakeRunner(code=11)) == 2
+    assert ("error: rule installed but udev reload failed; run as root: "
+            "udevadm control --reload && udevadm trigger --subsystem-match=drm") in capsys.readouterr().err
 
 
 def test_unknown_active_stays_unknown_after_set(fake_system, capsys):

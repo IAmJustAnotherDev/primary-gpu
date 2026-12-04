@@ -26,6 +26,8 @@ def _parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("set", help="select the primary GPU by its index from 'list'")
     p.add_argument("index", help="GPU index from 'primary-gpu list'")
+    p.add_argument("--pkexec", action="store_true",
+                   help="ask for the password with GNOME's dialog (pkexec) instead of sudo")
     return parser
 
 
@@ -97,17 +99,23 @@ def _set(s: Status, args, paths: Paths, runner: system.Runner) -> int:
     else:
         active_at_login = (s.active or s.configured).pci
 
+    elevate = ("pkexec",) if args.pkexec else ("sudo",)
     try:
-        failed = system.install_rule(render_rule(target.pci, active_at_login), paths.rule, runner)
+        failed = system.install_rule(render_rule(target.pci, active_at_login), paths.rule,
+                                     runner, elevate)
     except KeyboardInterrupt:
-        print("\nerror: cancelled", file=sys.stderr)
-        return 2
+        failed = "cancelled"
+        print(file=sys.stderr)  # end the interrupted password prompt line
+    if failed == "cancelled":
+        print("error: cancelled", file=sys.stderr)
+        return 3
     if failed == "install":
-        print("error: could not install the rule (sudo failed or was cancelled)", file=sys.stderr)
+        print("error: could not install the rule (authentication failed or not allowed)",
+              file=sys.stderr)
         return 2
     if failed:
-        print(f"error: rule installed but udev {failed} failed; run "
-              "'sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=drm'",
+        print(f"error: rule installed but udev {failed} failed; run as root: "
+              "udevadm control --reload && udevadm trigger --subsystem-match=drm",
               file=sys.stderr)
         return 2
     print(f"Selected: {target.label()}")
