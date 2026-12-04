@@ -1,0 +1,38 @@
+from pathlib import Path
+
+from primary_gpu.system import install_rule, logout
+
+
+def test_install_runs_three_elevated_commands_in_order(tmp_path):
+    calls = []
+
+    def runner(cmd):
+        if cmd[1] == "install":
+            calls.append(("content", Path(cmd[4]).read_text()))
+        calls.append(cmd)
+        return 0
+
+    assert install_rule("RULE\n", tmp_path / "61.rules", runner) is True
+    assert calls[0] == ("content", "RULE\n")
+    assert calls[1][:4] == ["sudo", "install", "-m", "644"]
+    assert calls[1][5] == str(tmp_path / "61.rules")
+    assert calls[2] == ["sudo", "udevadm", "control", "--reload"]
+    assert calls[3] == ["sudo", "udevadm", "trigger", "--subsystem-match=drm"]
+    assert not Path(calls[1][4]).exists()  # temp file removed
+
+
+def test_install_stops_on_failure_and_cleans_temp(tmp_path):
+    seen = []
+
+    def runner(cmd):
+        seen.append(cmd)
+        return 1  # e.g. sudo cancelled
+
+    assert install_rule("RULE\n", tmp_path / "61.rules", runner) is False
+    assert len(seen) == 1 and not Path(seen[0][4]).exists()
+
+
+def test_logout_not_elevated():
+    seen = []
+    assert logout(lambda c: seen.append(c) or 0) is True
+    assert seen == [["gnome-session-quit", "--logout", "--no-prompt"]]
