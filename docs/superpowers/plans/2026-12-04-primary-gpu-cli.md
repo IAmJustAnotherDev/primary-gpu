@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-04-primary-gpu-cli-design.md`
 
+> **Revised 2026-12-04 (after Task 7):** the logout helper was dropped at the user's request. `set` takes no `--logout`/`--no-logout` flags, never prompts and never runs `gnome-session-quit`; it prints "Log out and back in to apply." Steps below that mention logout are superseded.
+
 ## Global Constraints
 
 - Runtime: Python standard library only. `requirements.txt` lists test deps only (`pytest`).

@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 import sys
-from typing import Callable
 
 from . import system
 from .gpus import Gpu
@@ -27,11 +26,6 @@ def _parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("set", help="select the primary GPU by its index from 'list'")
     p.add_argument("index", help="GPU index from 'primary-gpu list'")
-    choice = p.add_mutually_exclusive_group()
-    choice.add_argument("--logout", dest="logout", action="store_const", const=True,
-                        help="log out right away to apply")
-    choice.add_argument("--no-logout", dest="logout", action="store_const", const=False,
-                        help="don't log out and don't ask")
     return parser
 
 
@@ -77,8 +71,7 @@ def _status(s: Status) -> int:
     return 0
 
 
-def _set(s: Status, args, paths: Paths, runner: system.Runner,
-         stdin_isatty: bool, ask: Callable[[str], str]) -> int:
+def _set(s: Status, args, paths: Paths, runner: system.Runner) -> int:
     n = len(s.gpus)
     if n == 1:
         print(f"Only one GPU ({s.gpus[0].label()}); nothing to switch.")
@@ -112,22 +105,13 @@ def _set(s: Status, args, paths: Paths, runner: system.Runner,
         return 0
     if s.active is None:
         print("Takes effect at your next GNOME login.")
-        return 0
-
-    if args.logout is None:
-        wants_logout = stdin_isatty and ask("Log out now to apply? [y/N] ").strip().lower() in ("y", "yes")
     else:
-        wants_logout = args.logout
-    if not wants_logout:
         print("Log out and back in to apply.")
-    elif not system.logout(runner):
-        print("error: could not log out; log out manually to apply.", file=sys.stderr)
     return 0
 
 
 def main(argv: list[str] | None = None, *, paths: Paths = Paths(), uid: int | None = None,
-         runner: system.Runner = system.run, stdin_isatty: bool | None = None,
-         ask: Callable[[str], str] = input) -> int:
+         runner: system.Runner = system.run) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     if args.command is None:
@@ -143,8 +127,7 @@ def main(argv: list[str] | None = None, *, paths: Paths = Paths(), uid: int | No
         return _list(s)
     if args.command == "status":
         return _status(s)
-    return _set(s, args, paths, runner,
-                sys.stdin.isatty() if stdin_isatty is None else stdin_isatty, ask)
+    return _set(s, args, paths, runner)
 
 
 if __name__ == "__main__":

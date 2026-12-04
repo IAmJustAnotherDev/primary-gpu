@@ -76,46 +76,32 @@ def test_status_json_matches_list_json(fake_system, capsys):
     }
 
 
-def test_set_writes_rule_and_offers_logout(fake_system, capsys):
+def test_set_writes_rule_and_says_to_log_out(fake_system, capsys):
     laptop(fake_system)
     r = FakeRunner()
-    asked = []
-    rc = run(fake_system, "set", "2", runner=r, stdin_isatty=True, ask=lambda q: asked.append(q) or "y")
-    assert rc == 0
+    assert run(fake_system, "set", "2", runner=r) == 0
     rule = read_rule(fake_system.paths.rule)
     assert (rule.pci, rule.active_at_login) == ("0000:01:00.0", "0000:00:02.0")
-    assert asked == ["Log out now to apply? [y/N] "]
-    assert ["gnome-session-quit", "--logout", "--no-prompt"] in r.calls
-    assert "Selected: 2  NVIDIA RTX A1000 Laptop GPU · discrete" in capsys.readouterr().out
+    assert all(c[0] == "sudo" for c in r.calls)  # nothing but the rule install runs
+    assert capsys.readouterr().out.splitlines() == [
+        "Selected: 2  NVIDIA RTX A1000 Laptop GPU · discrete",
+        "Log out and back in to apply.",
+    ]
 
 
-def test_set_answer_no_does_not_logout(fake_system, capsys):
+@pytest.mark.parametrize("flag", ["--logout", "--no-logout"])
+def test_logout_flags_are_gone(fake_system, flag):
     laptop(fake_system)
-    r = FakeRunner()
-    run(fake_system, "set", "2", runner=r, stdin_isatty=True, ask=lambda _: "")
-    assert not any(c[0] == "gnome-session-quit" for c in r.calls)
-    assert "Log out and back in to apply." in capsys.readouterr().out
-
-
-def test_set_not_a_tty_does_not_ask(fake_system, capsys):
-    laptop(fake_system)
-    r = FakeRunner()
-    run(fake_system, "set", "2", runner=r, stdin_isatty=False, ask=lambda _: pytest.fail("asked"))
-    assert not any(c[0] == "gnome-session-quit" for c in r.calls)
-
-
-def test_set_logout_flag_skips_question(fake_system):
-    laptop(fake_system)
-    r = FakeRunner()
-    run(fake_system, "set", "2", "--logout", runner=r, stdin_isatty=True, ask=lambda _: pytest.fail("asked"))
-    assert ["gnome-session-quit", "--logout", "--no-prompt"] in r.calls
+    with pytest.raises(SystemExit) as exc:
+        run(fake_system, "set", "2", flag, runner=FakeRunner())
+    assert exc.value.code == 2
 
 
 def test_set_twice_in_session_back_to_active(fake_system, capsys):  # Review Focus 1
     laptop(fake_system)
     r = FakeRunner()
-    run(fake_system, "set", "2", "--no-logout", runner=r)
-    run(fake_system, "set", "1", "--no-logout", runner=r)
+    run(fake_system, "set", "2", runner=r)
+    run(fake_system, "set", "1", runner=r)
     assert "This GPU is already in use; no logout needed." in capsys.readouterr().out
     assert read_rule(fake_system.paths.rule).active_at_login == "0000:00:02.0"
     run(fake_system, "status", "--json")
@@ -124,7 +110,7 @@ def test_set_twice_in_session_back_to_active(fake_system, capsys):  # Review Foc
 
 def test_status_text_pending(fake_system, capsys):
     laptop(fake_system)
-    run(fake_system, "set", "2", "--no-logout", runner=FakeRunner())
+    run(fake_system, "set", "2", runner=FakeRunner())
     capsys.readouterr()
     run(fake_system, "status")
     assert capsys.readouterr().out.splitlines() == [
@@ -139,21 +125,16 @@ def test_status_text_without_session(fake_system, capsys):
     assert capsys.readouterr().out.splitlines()[0] == "Active now:    unknown"
 
 
-def test_set_without_session_never_offers_logout(fake_system, capsys):  # Review Focus 3
+def test_set_without_session_says_next_login(fake_system, capsys):  # Review Focus 3
     laptop(fake_system, with_session=False)
-    r = FakeRunner()
-    asked = []
-    assert run(fake_system, "set", "2", runner=r, stdin_isatty=True,
-               ask=lambda q: asked.append(q) or "y") == 0
-    assert asked == []
+    assert run(fake_system, "set", "2", runner=FakeRunner()) == 0
     assert "Takes effect at your next GNOME login." in capsys.readouterr().out
 
 
 def test_sudo_cancelled_exit_2(fake_system, capsys):  # Review Focus 4
     laptop(fake_system)
     r = FakeRunner(code=1)
-    assert run(fake_system, "set", "2", "--logout", runner=r) == 2
-    assert not any(c[0] == "gnome-session-quit" for c in r.calls)
+    assert run(fake_system, "set", "2", runner=r) == 2
     out = capsys.readouterr()
     assert "Selected" not in out.out
     assert "error: could not install the rule (sudo failed or was cancelled)" in out.err

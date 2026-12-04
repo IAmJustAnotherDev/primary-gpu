@@ -17,7 +17,8 @@ A GNOME Quick Settings picker (like Power Mode) comes later and will drive this 
 
 - `primary-gpu list` — show the GPUs, numbered, with model, role, connected outputs, and
   which is active / selected.
-- `primary-gpu set <index>` — select a GPU by its number from `list`, then offer to log out.
+- `primary-gpu set <index>` — select a GPU by its number from `list`, then say to log out.
+  (Revised 2026-12-04: no logout helper; the tool only prints that a logout is needed.)
 - `primary-gpu status` — show the GPU GNOME is using now and the one it will use after
   the next login.
 - `--json` on `list` and `status`, so the future extension can parse the output.
@@ -116,9 +117,10 @@ No rule file = no preference = GNOME uses the `boot_vga` GPU.
 says so and exits 0. Otherwise it writes the new rule to a temp file and, via `sudo`,
 installs it (`install -m 644`) and runs `udevadm control --reload` +
 `udevadm trigger --subsystem-match=drm`. The elevation command is one function so the
-extension work can swap in `pkexec` + polkit policy. Then, if stdin is a TTY, asks
-"Log out now to apply? [y/N]"; yes → `gnome-session-quit --logout --no-prompt` as the
-user. Flags `--logout` / `--no-logout` skip the question.
+extension work can swap in `pkexec` + polkit policy. Then prints
+"Log out and back in to apply." (or "Takes effect at your next GNOME login." outside a
+GNOME session, or "no logout needed" when switching back to the GPU already in use).
+It never logs out by itself.
 
 **Output.** Human-readable by default, e.g.
 
@@ -133,7 +135,7 @@ Exit codes: 0 ok, 1 bad usage / unknown index, 2 privileged step failed or cance
 
 **Tests.** pytest against a fake sysfs tree and a temp rule path (tmp_path); covers
 discovery, model/role naming, index ordering, single-GPU and duplicate-model cases, rule write/parse, the active/pending logic including the
-double-switch case, and CLI output. `sudo` and logout are stubbed; no root needed.
+double-switch case, and CLI output. `sudo` is stubbed; no root needed.
 
 ## Left to the builder
 
