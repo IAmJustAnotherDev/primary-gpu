@@ -7,7 +7,8 @@ from pathlib import Path
 TAG = "mutter-device-preferred-primary"
 
 _ACTIVE = re.compile(r"^# active-at-login:\s*(\S+)", re.MULTILINE)
-_RULE = re.compile(r'KERNELS=="([^"]+)".*TAG\+="' + re.escape(TAG) + '"')
+_KERNELS = re.compile(r'KERNELS=="([^"]+)"')
+_TAG = 'TAG+="' + TAG + '"'
 
 
 @dataclass(frozen=True)
@@ -26,13 +27,20 @@ def render_rule(pci: str, active_at_login: str) -> str:
 
 
 def read_rule(path: Path) -> Rule | None:
+    """None if there is no rule file; ValueError if it exists but has no usable rule."""
     try:
         text = path.read_text()
         mtime = path.stat().st_mtime
-    except OSError:
+    except FileNotFoundError:
         return None
-    rule = _RULE.search(text)
-    if rule is None:
-        return None
-    active = _ACTIVE.search(text)
-    return Rule(pci=rule.group(1), active_at_login=active.group(1) if active else None, mtime=mtime)
+    except OSError as e:
+        raise ValueError(f"cannot read {path}: {e.strerror}") from e
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("#") or _TAG not in line:
+            continue
+        kernels = _KERNELS.search(line)
+        if kernels:
+            active = _ACTIVE.search(text)
+            return Rule(kernels.group(1), active.group(1) if active else None, mtime)
+    raise ValueError(f"{path} has no primary-gpu rule")

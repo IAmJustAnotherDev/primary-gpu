@@ -12,7 +12,7 @@ def test_install_runs_three_elevated_commands_in_order(tmp_path):
         calls.append(cmd)
         return 0
 
-    assert install_rule("RULE\n", tmp_path / "61.rules", runner) is True
+    assert install_rule("RULE\n", tmp_path / "61.rules", runner) is None
     assert calls[0] == ("content", "RULE\n")
     assert calls[1][:4] == ["sudo", "install", "-m", "644"]
     assert calls[1][5] == str(tmp_path / "61.rules")
@@ -28,6 +28,12 @@ def test_install_stops_on_failure_and_cleans_temp(tmp_path):
         seen.append(cmd)
         return 1  # e.g. sudo cancelled
 
-    assert install_rule("RULE\n", tmp_path / "61.rules", runner) is False
+    assert install_rule("RULE\n", tmp_path / "61.rules", runner) == "install"
     assert len(seen) == 1 and not Path(seen[0][4]).exists()
 
+
+
+def test_install_reports_failed_udev_step(tmp_path):
+    def runner(cmd):
+        return 1 if cmd[1:3] == ["udevadm", "trigger"] else 0
+    assert install_rule("RULE\n", tmp_path / "61.rules", runner) == "trigger"
