@@ -109,7 +109,7 @@ No rule file = no preference = GNOME uses the `boot_vga` GPU.
 - Otherwise the file changed during this session; *active* = the `active-at-login`
   line. `set` writes that line: if the file is older than session start it records the
   then-configured GPU, otherwise it keeps the existing line. This handles
-  set nvidia → set intel in one session correctly (no pending change shown).
+  `set 2` → `set 1` in one session correctly (no pending change shown).
 - No gnome-shell found (e.g. run over SSH/TTY): *active* reported as unknown.
 
 **set.** Runs as the user. Validates the index against `list`. If it's already configured,
