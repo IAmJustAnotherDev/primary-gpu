@@ -10,6 +10,7 @@ from .pciids import model_name
 DISCRETE_TAG = "switcheroo-discrete-gpu"
 VIRTUAL_DRIVERS = {"virtio_gpu", "qxl", "bochs", "vmwgfx", "cirrus"}
 _CARD = re.compile(r"^card\d+$")
+_PCI = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$")
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,14 @@ def _outputs(drm: Path, card: str) -> tuple[str, ...]:
     )
 
 
+def _pci_device(device: Path) -> Path | None:
+    """The device itself if it's PCI, else its nearest PCI ancestor (e.g. virtio-gpu)."""
+    for d in (device, *device.parents):
+        if _PCI.match(d.name):
+            return d
+    return None
+
+
 def discover(paths: Paths) -> list[Gpu]:
     drm = paths.sysfs / "class/drm"
     found = []
@@ -64,17 +73,20 @@ def discover(paths: Paths) -> list[Gpu]:
         if not _CARD.match(card.name):
             continue
         device = (card / "device").resolve()
+        pci = _pci_device(device)
+        if pci is None:
+            continue  # not a PCI GPU (e.g. a DisplayLink dock); mutter can't use it as primary
         driver_link = device / "driver"
         driver = driver_link.resolve().name if driver_link.exists() else "unknown"
-        vendor = _read(device / "vendor").removeprefix("0x").lower()
-        device_id = _read(device / "device").removeprefix("0x").lower()
+        vendor = _read(pci / "vendor").removeprefix("0x").lower()
+        device_id = _read(pci / "device").removeprefix("0x").lower()
         found.append(dict(
-            pci=device.name,
+            pci=pci.name,
             card=card.name,
             driver=driver,
             model=model_name(paths.pci_ids, vendor, device_id),
             role=_role(driver, _udev_tags(paths, card)),
-            boot_vga=_read(device / "boot_vga") == "1",
+            boot_vga=_read(pci / "boot_vga") == "1",
             outputs=_outputs(drm, card.name),
         ))
     found.sort(key=lambda g: g["pci"])

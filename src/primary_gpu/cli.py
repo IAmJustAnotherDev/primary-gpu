@@ -84,26 +84,38 @@ def _set(s: Status, args, paths: Paths, runner: system.Runner) -> int:
         print(f"error: unknown GPU index {args.index!r}; choose 1-{n} (see 'primary-gpu list')",
               file=sys.stderr)
         return 1
-    if target == s.configured:
+    rule_matches = not s.rule_broken and (s.rule is None or s.rule.pci == target.pci)
+    if target == s.configured and rule_matches:
         print(f"Already selected: {target.label()}")
         return 0
 
     # Keep the GPU that was in use when this session started, even across several switches.
+    # If the rule changed this session and doesn't say, it stays unknown rather than guessed.
     rule = s.rule
-    if rule and s.start is not None and rule.mtime >= s.start and rule.active_at_login:
-        active_at_login = rule.active_at_login
+    if rule and s.start is not None and rule.mtime >= s.start:
+        active_at_login = rule.active_at_login or "unknown"
     else:
-        active_at_login = s.configured.pci
+        active_at_login = (s.active or s.configured).pci
 
-    if not system.install_rule(render_rule(target.pci, active_at_login), paths.rule, runner):
+    try:
+        failed = system.install_rule(render_rule(target.pci, active_at_login), paths.rule, runner)
+    except KeyboardInterrupt:
+        print("\nerror: cancelled", file=sys.stderr)
+        return 2
+    if failed == "install":
         print("error: could not install the rule (sudo failed or was cancelled)", file=sys.stderr)
+        return 2
+    if failed:
+        print(f"error: rule installed but udev {failed} failed; run "
+              "'sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=drm'",
+              file=sys.stderr)
         return 2
     print(f"Selected: {target.label()}")
 
     if target == s.active:
         print("This GPU is already in use; no logout needed.")
         return 0
-    if s.active is None:
+    if s.start is None:
         print("Takes effect at your next GNOME login.")
     else:
         print("Log out and back in to apply.")

@@ -19,17 +19,21 @@ def run(cmd: list[str]) -> int:
         return 127
 
 
-def install_rule(content: str, dest: Path, runner: Runner = run) -> bool:
+def install_rule(content: str, dest: Path, runner: Runner = run) -> str | None:
+    """Returns None on success, else the step that failed: "install", "reload" or "trigger"."""
     fd, tmp = tempfile.mkstemp(suffix=".rules")
     try:
         with os.fdopen(fd, "w") as f:
             f.write(content)
-        steps = [
-            ELEVATE + ["install", "-m", "644", tmp, str(dest)],
-            ELEVATE + ["udevadm", "control", "--reload"],
-            ELEVATE + ["udevadm", "trigger", "--subsystem-match=drm"],
-        ]
-        return all(runner(cmd) == 0 for cmd in steps)  # all() stops at the first failure
+        steps = {
+            "install": ELEVATE + ["install", "-m", "644", tmp, str(dest)],
+            "reload": ELEVATE + ["udevadm", "control", "--reload"],
+            "trigger": ELEVATE + ["udevadm", "trigger", "--subsystem-match=drm"],
+        }
+        for step, cmd in steps.items():
+            if runner(cmd) != 0:
+                return step
+        return None
     finally:
         os.unlink(tmp)
 

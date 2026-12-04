@@ -36,6 +36,10 @@ class FakeRunner:
 
     def __call__(self, cmd):
         self.calls.append(cmd)
+        if isinstance(self.code, BaseException):
+            raise self.code
+        if isinstance(self.code, dict):
+            return self.code.get(cmd[1], 0)
         if self.code == 0 and cmd[:2] == ["sudo", "install"]:
             Path(cmd[5]).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(cmd[4], cmd[5])
@@ -174,3 +178,50 @@ def test_stale_rule_warning_on_stderr(fake_system, capsys):  # Review Focus 2
 
 def test_no_subcommand_exit_1(fake_system, capsys):
     assert run(fake_system) == 1
+
+
+def test_set_rewrites_stale_rule_even_if_target_is_default(fake_system, capsys):
+    laptop(fake_system)
+    write_rule(fake_system, "0000:09:00.0", "0000:00:02.0", mtime=1.0)
+    r = FakeRunner()
+    assert run(fake_system, "set", "1", runner=r) == 0
+    assert read_rule(fake_system.paths.rule).pci == "0000:00:02.0"
+    capsys.readouterr()
+    run(fake_system, "list")
+    assert capsys.readouterr().err == ""
+
+
+def test_unparseable_rule_warns_and_set_rewrites_it(fake_system, capsys):
+    laptop(fake_system)
+    fake_system.paths.rule.parent.mkdir(parents=True)
+    fake_system.paths.rule.write_text("# someone emptied this\n")
+    run(fake_system, "status")
+    assert "warning:" in capsys.readouterr().err
+    assert run(fake_system, "set", "1", runner=FakeRunner()) == 0
+    assert read_rule(fake_system.paths.rule).pci == "0000:00:02.0"
+
+
+def test_ctrl_c_at_sudo_prompt_exit_2(fake_system, capsys):
+    laptop(fake_system)
+    assert run(fake_system, "set", "2", runner=FakeRunner(code=KeyboardInterrupt())) == 2
+    assert "cancelled" in capsys.readouterr().err
+
+
+def test_udev_reload_failure_says_rule_was_installed(fake_system, capsys):
+    laptop(fake_system)
+    assert run(fake_system, "set", "2", runner=FakeRunner(code={"udevadm": 1})) == 2
+    err = capsys.readouterr().err
+    assert "rule installed but udev reload failed" in err
+    assert "sudo udevadm trigger --subsystem-match=drm" in err
+
+
+def test_unknown_active_stays_unknown_after_set(fake_system, capsys):
+    laptop(fake_system)
+    fake_system.paths.rule.parent.mkdir(parents=True)
+    # hand-written during this session, no active-at-login header
+    fake_system.paths.rule.write_text(
+        'SUBSYSTEM=="drm", KERNELS=="0000:01:00.0", TAG+="mutter-device-preferred-primary"\n')
+    assert run(fake_system, "set", "1", runner=FakeRunner()) == 0
+    assert "Log out and back in to apply." in capsys.readouterr().out
+    run(fake_system, "status", "--json")
+    assert json.loads(capsys.readouterr().out)["active"] is None

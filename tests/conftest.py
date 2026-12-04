@@ -59,6 +59,35 @@ class FakeSystem:
         db = [f"E:ID_PATH=pci-{pci}"] + [f"G:{t}" for t in tags] + [f"Q:{t}" for t in tags]
         (self.paths.udev_data / f"c226:{n}").write_text("\n".join(db) + "\n")
 
+    def add_virtio_card(self, n, pci):
+        """virtio-gpu: the card's device is virtio0, a child of the PCI device."""
+        sysfs = self.paths.sysfs
+        parent = sysfs / "devices" / pci
+        parent.mkdir()
+        (parent / "vendor").write_text("0x1af4\n")
+        (parent / "device").write_text("0x1050\n")
+        (parent / "boot_vga").write_text("1\n")
+        dev = parent / "virtio0"
+        dev.mkdir()
+        (dev / "vendor").write_text("0x1af4\n")
+        (dev / "device").write_text("0x0010\n")
+        drv = sysfs / "bus/virtio/drivers/virtio_gpu"
+        drv.mkdir(parents=True)
+        (dev / "driver").symlink_to(drv)
+        card = sysfs / "class/drm" / f"card{n}"
+        card.mkdir()
+        (card / "device").symlink_to(dev)
+        (card / "dev").write_text(f"226:{n}\n")
+
+    def add_platform_card(self, n, name):
+        """A DRM card with no PCI device behind it (e.g. a DisplayLink evdi dock)."""
+        dev = self.paths.sysfs / "devices/platform" / name
+        dev.mkdir(parents=True)
+        card = self.paths.sysfs / "class/drm" / f"card{n}"
+        card.mkdir()
+        (card / "device").symlink_to(dev)
+        (card / "dev").write_text(f"226:{n}\n")
+
     def set_btime(self, epoch):
         (self.paths.proc / "stat").write_text(f"cpu  1 2 3 4\nbtime {epoch}\nprocesses 1\n")
 

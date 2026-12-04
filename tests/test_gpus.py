@@ -41,3 +41,16 @@ def test_missing_udev_db_means_not_discrete(fake_system):
 
 def test_no_drm_cards(fake_system):
     assert discover(fake_system.paths) == []
+
+
+def test_virtio_card_uses_pci_parent(fake_system):
+    fake_system.add_virtio_card(0, "0000:00:01.0")
+    g = discover(fake_system.paths)[0]
+    assert (g.pci, g.driver, g.role, g.boot_vga, g.model) == (
+        "0000:00:01.0", "virtio_gpu", "virtual", True, "Red Hat, Inc. Virtio 1.0 GPU")
+
+
+def test_non_pci_card_skipped(fake_system):
+    fake_system.add_card(0, "0000:00:02.0", "i915", "8086", "a7a0", boot_vga=True)
+    fake_system.add_platform_card(1, "evdi.0")
+    assert [g.pci for g in discover(fake_system.paths)] == ["0000:00:02.0"]

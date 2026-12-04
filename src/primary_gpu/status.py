@@ -6,7 +6,7 @@ active: if the file changed after gnome-shell started, the GPU recorded in its
 """
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .gpus import Gpu, discover
 from .paths import Paths
@@ -22,6 +22,7 @@ class Status:
     rule: Rule | None
     start: float | None
     warnings: list[str] = field(default_factory=list)
+    rule_broken: bool = False  # a rule file exists but couldn't be parsed
 
 
 def _boot_time(paths: Paths) -> float | None:
@@ -88,4 +89,9 @@ def resolve(gpus: list[Gpu], rule: Rule | None, start: float | None) -> Status:
 
 
 def load(paths: Paths, uid: int) -> Status:
-    return resolve(discover(paths), read_rule(paths.rule), session_start(paths, uid))
+    gpus, start = discover(paths), session_start(paths, uid)
+    try:
+        return resolve(gpus, read_rule(paths.rule), start)
+    except ValueError as e:
+        s = resolve(gpus, None, start)
+        return replace(s, rule_broken=True, warnings=s.warnings + [f"{e}; 'set' will rewrite it"])
