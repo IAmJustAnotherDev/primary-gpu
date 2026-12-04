@@ -50,6 +50,45 @@ After login:   2  NVIDIA RTX A1000 6GB Laptop GPU · discrete   (log out to appl
 
 Exit codes: 0 ok, 1 bad usage or unknown index, 2 the privileged step failed, 3 cancelled.
 
+## GNOME extension
+
+A Quick Settings tile, like **Power Mode**, for GNOME Shell 51:
+
+- collapsed: **GPU** with the GPU in use now; while a change waits for logout it shows
+  `<GPU> → at login`. The tile is highlighted while the discrete GPU drives the desktop.
+- expanded: every GPU with the same labels as `primary-gpu list`, a check on the one used
+  after the next login, and **Log Out…** while a change is pending.
+- picking a GPU runs `primary-gpu set N --pkexec`: GNOME asks for your password **every
+  time**. The dialog says it wants to run `/usr/bin/sh` as the super user — that's the one
+  privileged call that installs the rule and reloads udev. Cancelling changes nothing.
+
+It only displays and calls the CLI, so the CLI must be installed at
+`~/.local/bin/primary-gpu` (see Setup); GNOME Shell's PATH doesn't include `~/.local/bin`.
+
+### Install
+
+```bash
+U=primary-gpu@iamjustanotherdev.github.io
+ln -sfn "$PWD/extension" ~/.local/share/gnome-shell/extensions/$U
+# log out and back in (Wayland only discovers new extensions at login), then:
+gnome-extensions enable $U
+```
+
+### Develop
+
+```bash
+gjs -m tests/extension/model.test.js     # view-model tests
+dbus-run-session gnome-shell --devkit    # nested shell, no logout needed
+journalctl --user -b -g primary-gpu      # extension errors from the real session
+```
+
+### Uninstall
+
+```bash
+gnome-extensions disable primary-gpu@iamjustanotherdev.github.io
+rm ~/.local/share/gnome-shell/extensions/primary-gpu@iamjustanotherdev.github.io
+```
+
 ## Undo
 
 ```bash
@@ -63,6 +102,7 @@ Then log out and back in.
 
 ```bash
 .venv/bin/pytest
+gjs -m tests/extension/model.test.js
 ```
 
 Tests run against a fake sysfs/udev/proc tree; they need no root and never log you out.
