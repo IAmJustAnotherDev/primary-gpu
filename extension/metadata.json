@@ -1,0 +1,7 @@
+{
+  "uuid": "primary-gpu@iamjustanotherdev.github.io",
+  "name": "Primary GPU",
+  "description": "Choose which GPU GNOME uses as its primary GPU.",
+  "shell-version": ["51"],
+  "url": "https://github.com/IAmJustAnotherDev/primary-gpu"
+}
