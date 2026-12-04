@@ -43,6 +43,7 @@ def _to_json(s: Status) -> str:
         "configured": s.configured.index if s.configured else None,
         "pending": s.pending,
         "warnings": s.warnings,
+        "rule_needs_rewrite": s.rule_needs_rewrite,
     }, indent=2, ensure_ascii=False)
 
 

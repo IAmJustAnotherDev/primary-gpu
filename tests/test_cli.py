@@ -71,6 +71,7 @@ def test_status_json_matches_list_json(fake_system, capsys):
     b = json.loads(capsys.readouterr().out)
     assert a == b
     assert (a["active"], a["configured"], a["pending"], a["warnings"]) == (1, 1, False, [])
+    assert a["rule_needs_rewrite"] is False
     assert a["gpus"][1] == {
         "index": 2, "pci": "0000:01:00.0", "card": "card0", "driver": "nvidia",
         "model": "NVIDIA RTX A1000 Laptop GPU", "role": "discrete",
@@ -247,3 +248,11 @@ def test_unknown_active_stays_unknown_after_set(fake_system, capsys):
     assert "Log out and back in to apply." in capsys.readouterr().out
     run(fake_system, "status", "--json")
     assert json.loads(capsys.readouterr().out)["active"] is None
+
+
+def test_json_rule_needs_rewrite_for_unparseable_rule(fake_system, capsys):
+    laptop(fake_system)
+    fake_system.paths.rule.parent.mkdir(parents=True)
+    fake_system.paths.rule.write_text("# someone emptied this\n")
+    run(fake_system, "status", "--json")
+    assert json.loads(capsys.readouterr().out)["rule_needs_rewrite"] is True

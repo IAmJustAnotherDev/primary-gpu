@@ -24,6 +24,12 @@ class Status:
     warnings: list[str] = field(default_factory=list)
     rule_broken: bool = False  # a rule file exists but couldn't be parsed
 
+    @property
+    def rule_needs_rewrite(self) -> bool:
+        """The rule file is unparseable or names a GPU that isn't present."""
+        return self.rule_broken or (
+            self.rule is not None and self.rule.pci not in {g.pci for g in self.gpus})
+
 
 def _boot_time(paths: Paths) -> float | None:
     try:
