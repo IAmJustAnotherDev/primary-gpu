@@ -44,9 +44,11 @@ After login:   2  NVIDIA RTX A1000 6GB Laptop GPU · discrete   (log out to appl
 - GPUs are addressed by their index, ordered by PCI address (stable across reboots).
 - `set` never logs you out; it tells you when a logout is needed.
 - `list --json` / `status --json` print the same machine-readable document.
-- `set` uses `sudo` to install `/etc/udev/rules.d/61-primary-gpu.rules` and reload udev.
+- `set` installs `/etc/udev/rules.d/61-primary-gpu.rules` and reloads udev in one privileged
+  call, using `sudo` (one password prompt). `set N --pkexec` uses GNOME's password dialog
+  instead; the dialog names `/usr/bin/sh` because the steps run through the system shell.
 
-Exit codes: 0 ok, 1 bad usage or unknown index, 2 the privileged step failed or was cancelled.
+Exit codes: 0 ok, 1 bad usage or unknown index, 2 the privileged step failed, 3 cancelled.
 
 ## Undo
 
