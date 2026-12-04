@@ -1,4 +1,5 @@
 import os
+from dataclasses import replace
 
 from primary_gpu.gpus import Gpu
 from primary_gpu.rule import Rule
@@ -62,3 +63,10 @@ def test_session_start_picks_users_gnome_shell(fake_system):
 def test_session_start_none_without_gnome_shell(fake_system):
     fake_system.set_btime(1_000_000)
     assert session_start(fake_system.paths, 1000) is None
+
+
+def test_rule_needs_rewrite_flags():
+    assert resolve([G1, G2], None, 1000.0).rule_needs_rewrite is False
+    assert resolve([G1, G2], Rule(G2.pci, G1.pci, 900.0), 1000.0).rule_needs_rewrite is False
+    assert resolve([G1, G2], Rule("0000:09:00.0", G1.pci, 900.0), 1000.0).rule_needs_rewrite is True
+    assert replace(resolve([G1, G2], None, 1000.0), rule_broken=True).rule_needs_rewrite is True
